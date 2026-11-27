@@ -34,6 +34,7 @@
           @set-correction="setCorrection"
           @save="emit('save')"
           @adjust="open('adjust')"
+          @about="aboutOpen = true"
           @discard="confirmDiscard"
           @choose-music="emit('chooseMusic', variant)"
         />
@@ -96,6 +97,18 @@
         </Accordion>
       </template>
     </CardContent>
+
+    <Dialog v-model:open="aboutOpen">
+      <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{{ $t("room_correction.about.title") }}</DialogTitle>
+          <DialogDescription>
+            {{ $t("room_correction.about.subtitle") }}
+          </DialogDescription>
+        </DialogHeader>
+        <RcAboutRoom :view="aboutView" :busy="designing" />
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -111,6 +124,13 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardHeader } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type {
   RoomCorrectionOptions,
   RoomCorrectionResult,
@@ -125,12 +145,14 @@ import {
   useResultScreen,
   type ResultScreen,
 } from "@/composables/room-correction/useResultScreen";
+import { aboutRoomView } from "@/helpers/about_room";
 import {
   designOptionKeys,
   withKeptRecordings,
 } from "@/helpers/room_correction";
 import { eventbus } from "@/plugins/eventbus";
 import { $t } from "@/plugins/i18n";
+import RcAboutRoom from "./RcAboutRoom.vue";
 import RcAdvancedSettings from "./RcAdvancedSettings.vue";
 import RcCorrectionSwitch from "./RcCorrectionSwitch.vue";
 import RcListen from "./RcListen.vue";
@@ -166,6 +188,7 @@ const { variant, correctionOn, pending, setCorrection, pickVariant } =
 const editedProfiles = props.session.profile_id
   ? useRoomCorrectionProfiles(() => props.session.player_id)
   : null;
+const aboutOpen = ref(false);
 const root = useTemplateRef("root");
 // changes sent to the server, shown until it has designed them
 const pendingSound = ref<Partial<RoomCorrectionSound>>({});
@@ -205,6 +228,7 @@ const {
   },
 );
 const optionKeys = computed(() => designOptionKeys(result.value));
+const aboutView = computed(() => aboutRoomView(props.session));
 
 // the saved correction an adjust session changes, so leaving can tell what it drops
 const saved = computed(() =>

@@ -73,6 +73,14 @@
         <SlidersHorizontal />
         {{ $t("room_correction.adjust_sound") }}
       </Button>
+      <Button
+        variant="link"
+        size="sm"
+        class="justify-self-center font-normal text-muted-foreground hover:text-foreground"
+        @click="emit('about')"
+      >
+        {{ $t("room_correction.about.title") }}
+      </Button>
     </div>
     <Button
       v-if="!adjusting"
@@ -112,6 +120,7 @@ const emit = defineEmits<{
   setCorrection: [on: boolean];
   save: [];
   adjust: [];
+  about: [];
   discard: [];
   chooseMusic: [];
 }>();
