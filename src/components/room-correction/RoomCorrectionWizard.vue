@@ -105,6 +105,7 @@
           v-else-if="screen === 'volume'"
           :session="session"
           :can-stop-capture="canStopCapture"
+          :run="run"
           :busy="busy"
           @start="steps.startLevel"
           @stop="steps.stopLevel"
@@ -120,6 +121,7 @@
           :inputs="capture.inputs.value"
           :starting="capture.starting.value"
           :mic-error="capture.error.value"
+          :run="run"
           :busy="busy"
           @use-computer="capture.start"
           @refresh-inputs="capture.refresh"
@@ -166,6 +168,7 @@ import type {
   RoomCorrectionState,
   RoomCorrectionVariant,
 } from "@/composables/room-correction/types";
+import { pickLastCalibration } from "@/composables/room-correction/useCalibrations";
 import { useLeaveMeasuring } from "@/composables/room-correction/useLeaveMeasuring";
 import { useMeasuring } from "@/composables/room-correction/useMeasuring";
 import { useNativeCapture } from "@/composables/room-correction/useNativeCapture";
@@ -176,7 +179,10 @@ import {
 } from "@/composables/room-correction/useRoomCorrectionSession";
 import { useSettingsPageTitle } from "@/composables/useSettingsPageTitle";
 import { errorMessage } from "@/helpers/room_correction";
-import { measuringScreen } from "@/helpers/room_correction_measuring";
+import {
+  measuringScreen,
+  takesCalibration,
+} from "@/helpers/room_correction_measuring";
 import { $t } from "@/plugins/i18n";
 import RcActions from "./RcActions.vue";
 import RcLevelStep from "./RcLevelStep.vue";
@@ -242,6 +248,8 @@ const {
 const settingVolume = ref(false);
 // a microphone this device stopped on purpose is not lost
 const switchingMic = ref(false);
+// a session this page started, until the desktop app records it and it gets the calibration used last
+const calibrationPending = ref<string | null>(null);
 
 const resultSession = computed(() => {
   const current = session.value;
@@ -311,8 +319,23 @@ async function startSession(
   const existingId = await start(options, replace);
   if (existingId) {
     void confirmReplace(existingId, () => startSession(options, true));
+  } else {
+    calibrationPending.value = session.value?.session_id ?? null;
   }
 }
+
+// a phone records with its own microphone, which the calibration used last does not describe
+watch(
+  () =>
+    session.value?.capture?.platform === "desktop" &&
+    takesCalibration(session.value) &&
+    session.value.session_id === calibrationPending.value,
+  (desktop) => {
+    if (!desktop) return;
+    calibrationPending.value = null;
+    void pickLastCalibration(sessionId, run);
+  },
+);
 
 function useAnotherMic() {
   switchingMic.value = true;

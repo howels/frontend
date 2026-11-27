@@ -3,7 +3,7 @@ import { Slider } from "@/components/ui/slider";
 import type { RoomCorrectionLevelHint } from "@/composables/room-correction/types";
 import { i18n } from "@/plugins/i18n";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { roomCorrectionSession } from "../fixtures/roomCorrection";
 
 enableAutoUnmount(afterEach);
@@ -23,11 +23,17 @@ const VOLUME_STUB = { template: "<div />", methods: { flush() {} } };
 
 function mountStep(hint: RoomCorrectionLevelHint | null, volume = false) {
   return mount(RcLevelStep, {
-    props: { session: session(hint), canStopCapture: false, busy: false },
+    props: {
+      session: session(hint),
+      canStopCapture: false,
+      run: vi.fn(),
+      busy: false,
+    },
     global: {
       plugins: [i18n],
       stubs: {
         RcMicStatus: true,
+        RcCalibration: true,
         ...(volume ? {} : { RcTestVolume: VOLUME_STUB }),
       },
     },

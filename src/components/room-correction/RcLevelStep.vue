@@ -19,6 +19,11 @@
       {{ $t("room_correction.mic.use_another") }}
     </Button>
     <RcPosture :session="session" />
+    <RcCalibration
+      v-if="takesCalibration(session)"
+      :session="session"
+      :run="run"
+    />
 
     <section class="grid gap-4 rounded-lg border p-4">
       <div class="flex items-start gap-3">
@@ -134,8 +139,11 @@ import type {
   RoomCorrectionLevelHint,
   RoomCorrectionSession,
 } from "@/composables/room-correction/types";
+import type { SessionRun } from "@/composables/room-correction/useRoomCorrectionSession";
+import { takesCalibration } from "@/helpers/room_correction_measuring";
 import { $t } from "@/plugins/i18n";
 import RcActions from "./RcActions.vue";
+import RcCalibration from "./RcCalibration.vue";
 import RcMicStatus from "./RcMicStatus.vue";
 import RcPosture from "./RcPosture.vue";
 import RcTestVolume from "./RcTestVolume.vue";
@@ -144,6 +152,7 @@ const props = defineProps<{
   session: RoomCorrectionSession;
   // this client records the session and can stop doing so
   canStopCapture: boolean;
+  run: SessionRun;
   busy: boolean;
 }>();
 const emit = defineEmits<{
