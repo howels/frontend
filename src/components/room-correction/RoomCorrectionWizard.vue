@@ -10,6 +10,7 @@
         v-if="resultSession"
         :session="resultSession"
         :player-name="playerName"
+        :picked-variant="pickedVariant"
         :run="run"
         :save="saveResult"
         :busy="busy"
@@ -222,6 +223,9 @@ const settingVolume = ref(false);
 // a microphone this device stopped on purpose is not lost
 const switchingMic = ref(false);
 
+// the version the comparison in the bar played as On, for the result opened again
+const pickedVariant = ref<RoomCorrectionVariant | null>(null);
+
 const loading = computed(() => !session.value && opening.value);
 
 const resultSession = computed(() => {
@@ -322,23 +326,26 @@ async function discardResult() {
 }
 
 function tryAgain() {
+  pickedVariant.value = null;
   opens.value = false;
   session.value = null;
 }
 
 async function openSession(sessionId: string) {
-  if (minimizedSession.value?.sessionId === sessionId) restoreSession();
+  if (minimizedSession.value?.sessionId === sessionId) {
+    pickedVariant.value = restoreSession()?.variant ?? null;
+  }
   opening.value = true;
   const opened = await resume(sessionId);
   opening.value = false;
   if (!opened) emit("close");
 }
 
-function minimize() {
+function minimize(variant: RoomCorrectionVariant) {
   if (!session.value) return;
   detach();
   store.activePlayerId = props.playerId;
-  minimizeSession(session.value);
+  minimizeSession(session.value, variant);
   emit("minimize", session.value.session_id);
 }
 

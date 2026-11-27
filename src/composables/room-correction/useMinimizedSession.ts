@@ -18,8 +18,10 @@ interface MinimizedSession {
   picked: RoomCorrectionVariant | null;
   // a switch of the preview is not heard yet
   switching: boolean;
-  // the version On plays
+  // the version the session has selected
   selected: RoomCorrectionVariant | null;
+  // the version On plays, also one the user picked while Off played, which the session does not know yet
+  variant: RoomCorrectionVariant | null;
 }
 
 const minimized = ref<MinimizedSession | null>(null);
@@ -40,7 +42,11 @@ function show(updated: RoomCorrectionSession) {
   else if (minimized.value) {
     minimized.value.preview = updated.preview;
     minimized.value.switching = updated.preview_switching;
-    minimized.value.selected = updated.result?.selected ?? null;
+    const selected = updated.result?.selected ?? null;
+    if (selected !== minimized.value.selected) {
+      minimized.value.variant = selected;
+    }
+    minimized.value.selected = selected;
   }
 }
 
@@ -76,7 +82,10 @@ async function endPreview(sessionId: string) {
 }
 
 /** Collapses a session's comparison into the bar until it ends or is opened again. */
-export function minimizeSession(session: RoomCorrectionSession) {
+export function minimizeSession(
+  session: RoomCorrectionSession,
+  variant: RoomCorrectionVariant | null = session.result?.selected ?? null,
+) {
   const replaced = minimized.value?.sessionId;
   if (replaced && replaced !== session.session_id) void endPreview(replaced);
   clear();
@@ -87,6 +96,7 @@ export function minimizeSession(session: RoomCorrectionSession) {
     picked: null,
     switching: session.preview_switching,
     selected: session.result?.selected ?? null,
+    variant,
   };
   const unsubscribe = serverClient.subscribe(session.session_id, (updated) => {
     events++;
@@ -102,11 +112,11 @@ export function minimizeSession(session: RoomCorrectionSession) {
   };
 }
 
-/** Switches the collapsed comparison to Off or to the selected version. */
+/** Switches the collapsed comparison to Off or to the version On plays. */
 export async function setMinimizedCorrection(on: boolean) {
   const current = minimized.value;
-  if (!current?.selected) return;
-  const preview = on ? current.selected : "off";
+  if (!current?.variant) return;
+  const preview = on ? current.variant : "off";
   // a tap on the choice that plays would only switch playback to it again
   if ((current.picked ?? current.preview) === preview) return;
   const pick = ++picks;

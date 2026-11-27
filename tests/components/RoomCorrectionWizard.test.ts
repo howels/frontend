@@ -436,20 +436,24 @@ describe("RoomCorrectionWizard", () => {
       sessionIn("result", { result: roomCorrectionResult() }),
     );
 
-    wrapper.findComponent(RcResultFlow).vm.$emit("chooseMusic");
+    wrapper.findComponent(RcResultFlow).vm.$emit("chooseMusic", "bass_timing");
 
     expect(store.activePlayerId).toBe("player-1");
+    expect(minimizedSession.value?.variant).toBe("bass_timing");
     restoreSession();
   });
 
   it("takes a session it opens out of the bar", async () => {
     const comparing = sessionIn("result", { result: roomCorrectionResult() });
-    minimizeSession(comparing);
+    minimizeSession(comparing, "bass_timing");
 
-    mountWizard(comparing, { resumeSessionId: "session-1" });
+    const wrapper = mountWizard(comparing, { resumeSessionId: "session-1" });
     await flushPromises();
 
     expect(minimizedSession.value).toBeNull();
+    expect(wrapper.findComponent(RcResultFlow).props("pickedVariant")).toBe(
+      "bass_timing",
+    );
   });
 
   it("measures anew on Try again after a session it opened failed", async () => {

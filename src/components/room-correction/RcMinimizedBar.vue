@@ -19,7 +19,7 @@
           {{ line }}
         </AlertDescription>
         <ButtonGroup
-          v-if="session?.selected && correctionOn !== null"
+          v-if="session?.variant && correctionOn !== null"
           class="mt-2"
           :aria-label="$t('room_correction.result.listen.switch')"
         >
