@@ -89,6 +89,13 @@ describe("RcMinimizedBar", () => {
     expect(button(wrapper, "Off").attributes("aria-pressed")).toBe("true");
   });
 
+  it("says that a blind comparison runs", async () => {
+    minimizeSession({ ...COMPARING, preview: "unknown" }, "detailed", false);
+    const { wrapper } = await mountBar();
+
+    expect(wrapper.text()).toContain("A blind comparison is running");
+  });
+
   it("opens an adjust session again with its saved correction, so a session gone meanwhile opens the correction", async () => {
     minimizeSession({ ...COMPARING, profile_id: "profile-1" });
     const { router, wrapper } = await mountBar();

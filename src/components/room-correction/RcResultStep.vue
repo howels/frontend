@@ -28,6 +28,7 @@
           :player-name="playerName"
           :correction-on="correctionOn"
           :switching="switching"
+          :blind="blindRunning"
           :designing="designing"
           :adjusting="adjusting"
           :quieter-db="result.quieter_db[variant] ?? null"
@@ -37,11 +38,12 @@
           @about="aboutOpen = true"
           @discard="confirmDiscard"
           @choose-music="emit('chooseMusic', variant)"
+          @open-blind="blindOpen = true"
         />
       </template>
 
       <template v-else-if="screen === 'adjust'">
-        <div class="rounded-lg border px-4 py-3">
+        <div class="grid gap-2 rounded-lg border px-4 py-3">
           <RcCorrectionSwitch
             compact
             :correction-on="correctionOn"
@@ -49,6 +51,7 @@
             :designing="designing"
             @set="setCorrection"
           />
+          <RcBlindRunning v-if="blindRunning" @show="blindOpen = true" />
         </div>
         <div class="rounded-lg border p-4">
           <RcSoundSetting
@@ -88,8 +91,11 @@
                 :variants="result.variants"
                 :option-keys="optionKeys"
                 :at-defaults="atDefaults"
+                :busy="designing || switching"
+                :playing="playing"
                 @change-options="(changes) => changeDesign(null, changes)"
                 @pick-variant="pickVariant"
+                @compare="blindOpen = true"
                 @reset="confirmReset"
               />
             </AccordionContent>
@@ -97,6 +103,15 @@
         </Accordion>
       </template>
     </CardContent>
+
+    <RcBlindDialog
+      v-model:open="blindOpen"
+      :session="session"
+      :variant="variant"
+      :options="options"
+      :playing="playing"
+      @use="useBlindChoice"
+    />
 
     <Dialog v-model:open="aboutOpen">
       <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -132,6 +147,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type {
+  BlindSound,
   RoomCorrectionOptions,
   RoomCorrectionResult,
   RoomCorrectionSession,
@@ -150,10 +166,14 @@ import {
   designOptionKeys,
   withKeptRecordings,
 } from "@/helpers/room_correction";
+import { api } from "@/plugins/api";
+import { PlaybackState } from "@/plugins/api/interfaces";
 import { eventbus } from "@/plugins/eventbus";
 import { $t } from "@/plugins/i18n";
 import RcAboutRoom from "./RcAboutRoom.vue";
 import RcAdvancedSettings from "./RcAdvancedSettings.vue";
+import RcBlindDialog from "./RcBlindDialog.vue";
+import RcBlindRunning from "./RcBlindRunning.vue";
 import RcCorrectionSwitch from "./RcCorrectionSwitch.vue";
 import RcListen from "./RcListen.vue";
 import RcScreenHeader from "./RcScreenHeader.vue";
@@ -188,6 +208,14 @@ const { variant, correctionOn, pending, setCorrection, pickVariant } =
 const editedProfiles = props.session.profile_id
   ? useRoomCorrectionProfiles(() => props.session.player_id)
   : null;
+const blindOpen = ref(false);
+const playing = computed(
+  () =>
+    api.players[props.session.player_id]?.playback_state ===
+    PlaybackState.PLAYING,
+);
+// a running blind block tells no version
+const blindRunning = computed(() => props.session.preview === "unknown");
 const aboutOpen = ref(false);
 const root = useTemplateRef("root");
 // changes sent to the server, shown until it has designed them
@@ -292,6 +320,14 @@ function changeDesign(
     pendingOptions.value = { ...pendingOptions.value, ...optionChanges };
   }
   emit("design", soundChanges, optionChanges);
+}
+
+function useBlindChoice(choice: BlindSound) {
+  if (choice.options && Object.keys(choice.options).length) {
+    changeDesign(null, choice.options);
+  }
+  variant.value = choice.variant;
+  setCorrection(true);
 }
 
 function goBack() {

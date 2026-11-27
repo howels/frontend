@@ -53,6 +53,36 @@
       </p>
     </section>
 
+    <section class="grid gap-3 border-t pt-4">
+      <h3 class="text-xs font-semibold text-muted-foreground uppercase">
+        {{ $t("room_correction.advanced.check") }}
+      </h3>
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldTitle :id="`${formId}-compare`">
+            {{ $t("room_correction.result.compare") }}
+          </FieldTitle>
+          <FieldDescription>
+            {{ $t("room_correction.advanced.compare_hint") }}
+          </FieldDescription>
+          <FieldDescription v-if="!playing" :id="`${formId}-needs-music`">
+            {{ $t("room_correction.blind.needs_music") }}
+          </FieldDescription>
+        </FieldContent>
+        <Button
+          :id="`${formId}-compare-start`"
+          variant="outline"
+          size="sm"
+          :disabled="busy || !playing"
+          :aria-labelledby="`${formId}-compare-start ${formId}-compare`"
+          :aria-describedby="playing ? undefined : `${formId}-needs-music`"
+          @click="emit('compare')"
+        >
+          {{ $t("room_correction.blind.start") }}
+        </Button>
+      </Field>
+    </section>
+
     <div class="flex justify-end border-t pt-4">
       <Button
         variant="outline"
@@ -78,6 +108,7 @@ import {
   FieldContent,
   FieldDescription,
   FieldLabel,
+  FieldTitle,
 } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import type {
@@ -96,10 +127,14 @@ const props = defineProps<{
   variants: RoomCorrectionResult["variants"];
   optionKeys: RoomCorrectionOption[];
   atDefaults: boolean;
+  // the sound changes right now
+  busy: boolean;
+  playing: boolean;
 }>();
 const emit = defineEmits<{
   changeOptions: [options: RoomCorrectionOptions];
   pickVariant: [variant: RoomCorrectionVariant];
+  compare: [];
   reset: [];
 }>();
 

@@ -1,3 +1,4 @@
+import RcBlindCompare from "@/components/room-correction/RcBlindCompare.vue";
 import RcResultStep from "@/components/room-correction/RcResultStep.vue";
 import RcSoundSetting from "@/components/room-correction/RcSoundSetting.vue";
 import type {
@@ -6,6 +7,9 @@ import type {
   RoomCorrectionSession,
   RoomCorrectionVariant,
 } from "@/composables/room-correction/types";
+import { Dialog } from "@/components/ui/dialog";
+import { api } from "@/plugins/api";
+import { PlaybackState, type Player } from "@/plugins/api/interfaces";
 import { eventbus } from "@/plugins/eventbus";
 import { i18n } from "@/plugins/i18n";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
@@ -25,8 +29,22 @@ vi.mock("@/composables/room-correction/serverClient", () => ({
     getRoomCorrection: vi.fn(() => new Promise(() => {})),
     subscribeProfiles: vi.fn(() => () => {}),
     subscribeRoomCorrection: vi.fn(() => () => {}),
+    blindGet: vi.fn(async () => null),
+    subscribeBlind: vi.fn(() => () => {}),
   },
 }));
+
+async function playMusic() {
+  api.players["player-1"] = {
+    player_id: "player-1",
+    playback_state: PlaybackState.PLAYING,
+    group_members: [],
+  } as unknown as Player;
+  await flushPromises();
+}
+afterEach(() => {
+  delete api.players["player-1"];
+});
 
 const confirmations = vi.fn();
 eventbus.on("deleteConfirmationDialog", confirmations);
@@ -344,6 +362,112 @@ describe("RcResultStep", () => {
     await wrapper.setProps({ designing: true });
 
     expect(updating().classList).not.toContain("invisible");
+  });
+
+  it("compares blindly against the other versions it offers and the options that change something", async () => {
+    const { wrapper, button, openAdvanced } = await mountStep(
+      sessionWith(
+        {},
+        {
+          variants: QUICK,
+          available_options: ["strong_correction", "dip_lift", "pair_cancel"],
+        },
+      ),
+    );
+    await playMusic();
+
+    await openAdvanced();
+    await button("Start").trigger("click");
+
+    const blind = wrapper.findComponent(RcBlindCompare);
+    expect(blind.props("control")).toEqual({
+      variant: "parametric",
+      options: null,
+    });
+    expect(blind.props("alternatives")).toEqual([
+      { variant: "detailed", options: null },
+      { variant: "parametric", options: { strong_correction: true } },
+      { variant: "parametric", options: { dip_lift: true } },
+      { variant: "parametric", options: { pair_cancel: true } },
+    ]);
+  });
+
+  it("offers a blind comparison only while music plays", async () => {
+    const { wrapper, button, openAdvanced } = await mountStep();
+
+    await openAdvanced();
+
+    const start = button("Start");
+    expect(start.attributes("disabled")).toBeDefined();
+    expect(
+      wrapper.find(`[id="${start.attributes("aria-describedby")}"]`).text(),
+    ).toBe("Play some music first.");
+  });
+
+  it("designs and plays the chosen option once the blind comparison closes", async () => {
+    const { wrapper, runPreview, button, openAdvanced } = await mountStep(
+      sessionWith({}, { available_options: ["dip_lift"] }),
+    );
+    await playMusic();
+    await openAdvanced();
+    await button("Start").trigger("click");
+
+    wrapper
+      .findComponent(RcBlindCompare)
+      .vm.$emit("use", { variant: "parametric", options: { dip_lift: true } });
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.emitted("design")).toEqual([[null, { dip_lift: true }]]);
+    expect(runPreview.mock.calls.at(-1)).toEqual(["parametric"]);
+  });
+
+  it("opens a running blind comparison again from Listen", async () => {
+    const { wrapper, button } = await mountStep(
+      sessionWith({ preview: "unknown" }),
+    );
+
+    await button("Show").trigger("click");
+
+    expect(wrapper.findComponent(RcBlindCompare).exists()).toBe(true);
+  });
+
+  it("opens a running blind comparison again from Adjust", async () => {
+    const { wrapper, button, openAdjust } = await mountStep(
+      sessionWith({ preview: "unknown" }),
+    );
+    await openAdjust();
+
+    await button("Show").trigger("click");
+
+    expect(wrapper.findComponent(RcBlindCompare).exists()).toBe(true);
+  });
+
+  it("starts no blind comparison while a switch is under way", async () => {
+    const { button, openAdvanced } = await mountStep(
+      sessionWith({ preview: "parametric", preview_switching: true }),
+    );
+    await playMusic();
+
+    await openAdvanced();
+
+    expect(button("Start").attributes("disabled")).toBeDefined();
+  });
+
+  it("follows the server back to the selected version once a block ends", async () => {
+    const { wrapper, runPreview, button, listen, openAdvanced } =
+      await mountStep(sessionWith({ preview: "unknown" }));
+    expect(wrapper.text()).toContain("A blind comparison is running");
+    await playMusic();
+    await openAdvanced();
+    await button("Start").trigger("click");
+
+    wrapper.findAllComponents(Dialog)[0].vm.$emit("update:open", false);
+    await flushPromises();
+    await wrapper.setProps({ session: sessionWith({ preview: "parametric" }) });
+
+    expect(wrapper.findComponent(RcBlindCompare).exists()).toBe(false);
+    expect(listen("On").attributes("aria-checked")).toBe("true");
+    expect(runPreview).not.toHaveBeenCalled();
   });
 
   it("offers the design options of the result", async () => {
