@@ -63,7 +63,11 @@
     <div class="grid gap-2">
       <Button size="lg" :disabled="designing" @click="emit('save')">
         <Check />
-        {{ $t("room_correction.result.listen.save") }}
+        {{
+          adjusting
+            ? $t("room_correction.result.save")
+            : $t("room_correction.result.listen.save")
+        }}
       </Button>
       <Button size="lg" variant="outline" @click="emit('adjust')">
         <SlidersHorizontal />
@@ -71,6 +75,7 @@
       </Button>
     </div>
     <Button
+      v-if="!adjusting"
       variant="link"
       size="sm"
       class="justify-self-center font-normal text-muted-foreground hover:text-foreground"
@@ -100,6 +105,7 @@ const props = defineProps<{
   correctionOn: boolean | null;
   switching: boolean;
   designing: boolean;
+  adjusting: boolean;
   quieterDb: number | null;
 }>();
 const emit = defineEmits<{

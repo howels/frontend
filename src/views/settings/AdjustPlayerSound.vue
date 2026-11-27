@@ -6,8 +6,10 @@
     :player-name="player?.name ?? playerId"
     :join-session-id="joinSessionId"
     :resume-session-id="resumeSessionId"
+    :edit-profile-id="editProfileId"
     @close="close"
     @minimize="minimize"
+    @editing="rememberEdit"
   />
 </template>
 
@@ -15,6 +17,7 @@
 import { computed, onMounted, useTemplateRef } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import RoomCorrectionWizard from "@/components/room-correction/RoomCorrectionWizard.vue";
+import { minimizedSession } from "@/composables/room-correction/useMinimizedSession";
 import { routeScreen } from "@/composables/room-correction/useResultScreen";
 import { api } from "@/plugins/api";
 
@@ -35,6 +38,9 @@ const joinSessionId = computed(() =>
 );
 const resumeSessionId = computed(() =>
   typeof route.query.resume === "string" ? route.query.resume : undefined,
+);
+const editProfileId = computed(() =>
+  typeof route.query.edit === "string" ? route.query.edit : undefined,
 );
 
 // leaves for the route the wizard held back, once the user confirmed
@@ -65,11 +71,19 @@ function leaveScreens(): Promise<void> {
 
 // back to this entry opens the minimized session again, not the one the address asked for
 async function minimize(sessionId: string, joined: boolean) {
+  const edit = minimizedSession.value?.profileId;
   await leaveScreens();
   await router.replace({
-    query: joined ? { session: sessionId } : { resume: sessionId },
+    query: joined
+      ? { session: sessionId }
+      : { resume: sessionId, ...(edit ? { edit } : {}) },
   });
   await router.push("/");
+}
+
+// a reload opens the edit session again instead of the stored profile, which would drop its changes
+function rememberEdit(sessionId: string) {
+  void router.replace({ query: { ...route.query, resume: sessionId } });
 }
 
 // the wizard leaves no history entry of its own, so back from the room correction page never opens it again

@@ -15,13 +15,16 @@ import {
   roomCorrectionSession,
 } from "../fixtures/roomCorrection";
 
-const { client } = vi.hoisted(() => ({
+const { client, toastInfo } = vi.hoisted(() => ({
+  toastInfo: vi.fn(),
   client: {
     subscribe: vi.fn(() => () => {}),
     preview: vi.fn(),
     get: vi.fn(),
   },
 }));
+
+vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), info: toastInfo } }));
 
 vi.mock("@/composables/room-correction/serverClient", () => ({
   serverClient: client,
@@ -46,6 +49,7 @@ const COMPARING = roomCorrectionSession({
 afterEach(() => {
   restoreSession();
   client.preview.mockReset();
+  toastInfo.mockReset();
   client.subscribe.mockImplementation(() => () => {});
 });
 
@@ -165,6 +169,41 @@ describe("minimizeSession", () => {
 });
 
 describe("minimizedSession", () => {
+  function follow(): (session: RoomCorrectionSession) => void {
+    let send!: (session: RoomCorrectionSession) => void;
+    client.subscribe.mockImplementation(((
+      _: string,
+      callback: (session: RoomCorrectionSession) => void,
+    ) => {
+      send = callback;
+      return () => {};
+    }) as never);
+    return (session) => send(session);
+  }
+
+  it("says why the bar is gone when the server closed an unused adjust session", () => {
+    const send = follow();
+    const adjusting = { ...COMPARING, profile_id: "profile-1" };
+    minimizeSession(adjusting);
+
+    send({ ...adjusting, state: "cancelled", error: "idle_closed" });
+
+    expect(minimizedSession.value).toBeNull();
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Adjusting closed after 30 minutes without activity.",
+    );
+  });
+
+  it("drops the bar quietly when the session ends for another reason", () => {
+    const send = follow();
+    minimizeSession(COMPARING);
+
+    send({ ...COMPARING, state: "cancelled", error: "replaced" });
+
+    expect(minimizedSession.value).toBeNull();
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
   it("drops the bar when the session ended while the connection was down", async () => {
     minimizeSession(COMPARING);
     client.get.mockRejectedValue(

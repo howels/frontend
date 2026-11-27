@@ -21,7 +21,9 @@
       <Card v-if="leftover" class="px-5 py-5 max-sm:px-4 max-sm:py-4">
         <RcUnsavedResult
           :session="leftover"
-          @continue="(sessionId) => emit('continue', sessionId)"
+          @continue="
+            (sessionId, profileId) => emit('continue', sessionId, profileId)
+          "
         />
       </Card>
       <RcPhoneProgress
@@ -68,6 +70,7 @@
           :profiles="profiles"
           :active-id="activeProfile?.profile_id"
           @choose="choose"
+          @adjust="(profile) => adjust(profile.profile_id)"
           @rename="openRename"
           @download="downloadProfileFile"
           @delete="confirmDelete"
@@ -150,7 +153,10 @@ import { Spinner } from "@/components/ui/spinner";
 import type { RoomCorrectionProfile } from "@/composables/room-correction/types";
 import { useCanMeasure } from "@/composables/room-correction/useCanMeasure";
 import { useRoomCorrectionProfiles } from "@/composables/room-correction/useRoomCorrectionProfiles";
-import { useRunningSession } from "@/composables/room-correction/useRunningSession";
+import {
+  confirmDiscard,
+  useRunningSession,
+} from "@/composables/room-correction/useRunningSession";
 import { useDSPApplying } from "@/composables/useDSPApplying";
 import { eventbus } from "@/plugins/eventbus";
 import { $t } from "@/plugins/i18n";
@@ -167,7 +173,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   measure: [];
   join: [sessionId: string];
-  continue: [sessionId: string];
+  adjust: [profileId: string];
+  continue: [sessionId: string, profileId: string | null];
 }>();
 
 const {
@@ -219,6 +226,15 @@ async function saveRename() {
   if (!profile || !newName.value.trim()) return;
   renaming.value = null;
   await rename(profile.profile_id, newName.value.trim());
+}
+
+// the server replaces a pending adjust session without asking, so its changes would be lost unseen
+function adjust(profileId: string) {
+  const pending = leftover.value;
+  if (!pending?.profile_id) emit("adjust", profileId);
+  else if (pending.profile_id === profileId) {
+    emit("continue", pending.session_id, profileId);
+  } else confirmDiscard(pending, () => emit("adjust", profileId));
 }
 
 function confirmDelete(profile: RoomCorrectionProfile) {

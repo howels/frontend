@@ -4,6 +4,7 @@ import {
   commandErrorCode,
   commandErrorMessage,
   ENDED_STATES,
+  isUnsavedResult,
   unlessGone,
 } from "@/helpers/room_correction";
 import api, { ConnectionState } from "@/plugins/api";
@@ -20,7 +21,8 @@ import type {
 
 export type SessionRun = (
   action: () => Promise<unknown>,
-  options?: { markBusy?: boolean },
+  // quietWhenGone keeps a session the server forgot from being told as an error
+  options?: { markBusy?: boolean; quietWhenGone?: boolean },
 ) => Promise<boolean>;
 
 /** One room correction session of a player: its live state, and how it starts and ends. */
@@ -41,7 +43,10 @@ export function useRoomCorrectionSession(playerId: () => string) {
   let events = 0;
 
   // Resolves to false when the command failed, after telling the user why.
-  const run: SessionRun = async (action, { markBusy = true } = {}) => {
+  const run: SessionRun = async (
+    action,
+    { markBusy = true, quietWhenGone = false } = {},
+  ) => {
     if (markBusy) running.value++;
     const before = session.value;
     try {
@@ -55,7 +60,9 @@ export function useRoomCorrectionSession(playerId: () => string) {
       if (code === "unknown_session") {
         // the session the command was for is gone, and this page may have left it already
         if (before && session.value?.session_id === before.session_id) retire();
-        else if (!before) toast.error(commandErrorMessage(err));
+        else if (!before && !quietWhenGone) {
+          toast.error(commandErrorMessage(err));
+        }
       } else if (!overtaken) toast.error(commandErrorMessage(err));
       return false;
     } finally {
@@ -114,18 +121,21 @@ export function useRoomCorrectionSession(playerId: () => string) {
     }
   }
 
-  async function open(sessionId: string) {
+  async function open(sessionId: string, quietWhenGone = false) {
     refusal.value = null;
-    const opened = await run(async () => {
-      watchSession(sessionId);
-      const seen = events;
-      const fetched = await serverClient.get(sessionId);
-      if (unmounted) {
-        if (!detached.value) release(fetched);
-      } else if (events === seen) {
-        session.value = fetched;
-      }
-    });
+    const opened = await run(
+      async () => {
+        watchSession(sessionId);
+        const seen = events;
+        const fetched = await serverClient.get(sessionId);
+        if (unmounted) {
+          if (!detached.value) release(fetched);
+        } else if (events === seen) {
+          session.value = fetched;
+        }
+      },
+      { quietWhenGone },
+    );
     const current = session.value;
     // leaving ended the preview, so a result opened again plays its selected version
     if (
@@ -146,15 +156,40 @@ export function useRoomCorrectionSession(playerId: () => string) {
   }
 
   /** Opens this device's own session again, resolving to false when the server refused. */
-  function resume(sessionId: string) {
+  function resume(sessionId: string, quietWhenGone = false) {
     detached.value = false;
-    return open(sessionId);
+    return open(sessionId, quietWhenGone);
   }
 
   /** Follows a session another device runs, resolving to false when the server refused. */
   function join(sessionId: string) {
     detached.value = true;
     return open(sessionId);
+  }
+
+  /** Opens a saved profile to adjust it, resolving to "unsaved" when the player's unsaved result comes first. */
+  async function edit(profileId: string): Promise<boolean | "unsaved"> {
+    running.value++;
+    refusal.value = null;
+    detached.value = false;
+    try {
+      const opened = await serverClient.editProfile(profileId);
+      if (unmounted) release(opened);
+      else {
+        watchSession(opened.session_id);
+        session.value = opened;
+      }
+      return true;
+    } catch (err) {
+      const code = commandErrorCode(err);
+      refusal.value =
+        code === "invalid_state"
+          ? $t("room_correction.errors.invalid_state_adjust")
+          : commandErrorMessage(err);
+      return code === "unsaved_result" ? "unsaved" : false;
+    } finally {
+      running.value--;
+    }
   }
 
   function detach() {
@@ -178,12 +213,14 @@ export function useRoomCorrectionSession(playerId: () => string) {
     session.value = null;
   }
 
-  // leaving cancels a measurement and ends the preview of a result
+  // leaving cancels a measurement, drops the changes of an adjusted profile and ends the preview of a result
   function release(current: RoomCorrectionSession) {
     if (ENDED_STATES.has(current.state)) return;
     const id = current.session_id;
     if (current.state !== "result") {
       void run(() => unlessGone(serverClient.cancel(id)), { markBusy: false });
+    } else if (current.profile_id !== null) {
+      void run(() => unlessGone(serverClient.discard(id)), { markBusy: false });
     } else {
       // the server previews a result on its own once music starts, so the preview ends also while none plays
       void run(() => unlessGone(serverClient.preview(id, null)), {
@@ -192,7 +229,7 @@ export function useRoomCorrectionSession(playerId: () => string) {
     }
   }
 
-  /** Saves a version as a profile. Null lets the server name it. */
+  /** Saves a version as a profile, or into the profile an adjust session changes. Null lets the server name it. */
   async function save(variant: RoomCorrectionVariant, name: string | null) {
     const current = session.value;
     if (!current) return false;
@@ -202,7 +239,14 @@ export function useRoomCorrectionSession(playerId: () => string) {
         variant,
         name,
       );
-      toast.success($t("room_correction.save.saved", [profile.name]));
+      toast.success(
+        $t(
+          current.profile_id
+            ? "room_correction.save.updated"
+            : "room_correction.save.saved",
+          [profile.name],
+        ),
+      );
     });
     // the server stores the profile also when playback failed to follow the save
     const saved = answered || session.value?.state === "applied";
@@ -246,6 +290,7 @@ export function useRoomCorrectionSession(playerId: () => string) {
     start,
     resume,
     join,
+    edit,
     detach,
     cancel,
     discard,
@@ -256,17 +301,13 @@ export function useRoomCorrectionSession(playerId: () => string) {
 /** Asks before a new session replaces the one the player has. */
 export async function confirmReplace(existingId: string, replace: () => void) {
   // without the running session's details the dialog asks with the general text
-  const unsaved = await serverClient
-    .get(existingId)
-    .then((running) => running.state === "result")
-    .catch(() => false);
+  const existing = await serverClient.get(existingId).catch(() => null);
+  let text = "running.replace_text";
+  if (existing?.profile_id) text = "unsaved.replace_text_adjust";
+  else if (existing && isUnsavedResult(existing)) text = "unsaved.replace_text";
   eventbus.emit("deleteConfirmationDialog", {
     title: $t("room_correction.running.replace_title"),
-    message: $t(
-      unsaved
-        ? "room_correction.unsaved.replace_text"
-        : "room_correction.running.replace_text",
-    ),
+    message: $t(`room_correction.${text}`),
     confirmLabel: $t("room_correction.running.replace"),
     onConfirm: replace,
   });

@@ -21,13 +21,15 @@
     <RcResultStep
       v-show="!naming"
       ref="resultStep"
+      :inert="saving"
+      :aria-busy="saving"
       :session="session"
       :player-name="playerName"
       :designing="designing"
       :run-preview="preview"
       :picked-variant="pickedVariant"
       @design="design"
-      @save="naming = true"
+      @save="pickChoice"
       @discard="emit('discard')"
       @choose-music="(variant) => emit('chooseMusic', variant)"
     >
@@ -37,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardHeader } from "@/components/ui/card";
 import type {
@@ -70,12 +72,29 @@ const { designing, preview, design } = useResultDesign(
   props.run,
 );
 const naming = ref(false);
+// a save ends the comparison, so it takes no taps until the save is done
+const saving = ref(false);
 const resultStep = useTemplateRef("resultStep");
 
+async function pickChoice() {
+  // an adjusted profile keeps its name
+  if (props.session.profile_id) {
+    await saveChoice(null);
+    return;
+  }
+  naming.value = true;
+}
+
 // another device can switch the version while the name is typed
-function saveChoice(name: string | null) {
+async function saveChoice(name: string | null) {
   const variant = resultStep.value?.variant;
-  if (variant) void props.save(variant, name);
+  if (!variant) return;
+  saving.value = true;
+  try {
+    await props.save(variant, name);
+  } finally {
+    saving.value = false;
+  }
 }
 
 // the button that switched is gone or hidden now, so the keyboard continues at the step it opened
@@ -83,5 +102,11 @@ const root = useTemplateRef("root");
 watch(naming, async () => {
   await nextTick();
   root.value?.focus({ preventScroll: true });
+});
+
+defineExpose({
+  hasChanges: computed(() => !!resultStep.value?.hasChanges),
+  confirmDrop: (drop: () => void | Promise<void>) =>
+    resultStep.value?.confirmDrop(drop),
 });
 </script>
