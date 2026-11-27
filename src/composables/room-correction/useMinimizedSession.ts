@@ -13,6 +13,8 @@ import type { RoomCorrectionSession, RoomCorrectionVariant } from "./types";
 interface MinimizedSession {
   sessionId: string;
   playerId: string;
+  // another device runs the session, so leaving its page ends nothing
+  joined: boolean;
   preview: RoomCorrectionVariant | null;
   // the choice tapped last, until the server answered it
   picked: RoomCorrectionVariant | null;
@@ -85,13 +87,21 @@ async function endPreview(sessionId: string) {
 export function minimizeSession(
   session: RoomCorrectionSession,
   variant: RoomCorrectionVariant | null = session.result?.selected ?? null,
+  joined = false,
 ) {
-  const replaced = minimized.value?.sessionId;
-  if (replaced && replaced !== session.session_id) void endPreview(replaced);
+  const replaced = minimized.value;
+  if (
+    replaced &&
+    !replaced.joined &&
+    replaced.sessionId !== session.session_id
+  ) {
+    void endPreview(replaced.sessionId);
+  }
   clear();
   minimized.value = {
     sessionId: session.session_id,
     playerId: session.player_id,
+    joined,
     preview: session.preview,
     picked: null,
     switching: session.preview_switching,

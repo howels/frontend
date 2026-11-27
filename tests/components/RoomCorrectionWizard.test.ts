@@ -45,6 +45,7 @@ const { state, client, companion } = vi.hoisted(() => ({
     refusal: null as string | null,
     cancelFails: false,
     start: vi.fn(),
+    join: vi.fn(),
     discard: vi.fn<() => void>(),
     cancel: vi.fn<() => void>(),
     saves: false,
@@ -79,6 +80,7 @@ vi.mock(
       useRoomCorrectionSession: () => {
         const session = ref(state.session);
         state.live = session;
+        const detached = ref(false);
         const end = (spy: () => void) => async () => {
           spy();
           if (!state.cancelFails) session.value = null;
@@ -87,13 +89,18 @@ vi.mock(
           session,
           busy: computed(() => false),
           refusal: ref(state.refusal),
-          detached: ref(false),
+          detached,
           run: async (action: () => Promise<unknown>) => {
             await action();
             return true;
           },
           start: state.start,
           resume: vi.fn(async () => true),
+          join: vi.fn(async (sessionId: string) => {
+            state.join(sessionId);
+            detached.value = true;
+            return true;
+          }),
           detach: vi.fn(),
           cancel: end(state.cancel),
           discard: end(state.discard),
@@ -134,7 +141,7 @@ beforeEach(() => {
 
 function mountWizard(
   current: RoomCorrectionSession | null,
-  props: { resumeSessionId?: string } = {},
+  props: { resumeSessionId?: string; joinSessionId?: string } = {},
 ) {
   state.session = current;
   return shallowMount(RoomCorrectionWizard, {
@@ -253,6 +260,32 @@ describe("RoomCorrectionWizard", () => {
     await flushPromises();
 
     expect(companion.stopCompanionCapture).toHaveBeenCalledWith("session-1");
+  });
+
+  it("follows a session another device runs instead of taking it over", async () => {
+    mountWizard(sessionIn("measuring"), { joinSessionId: "session-1" });
+    await flushPromises();
+
+    expect(state.join).toHaveBeenCalledWith("session-1");
+  });
+
+  it("asks before Cancel ends a measurement another device runs", async () => {
+    const wrapper = mountWizard(
+      sessionIn("phone_check", {
+        phone_checked: false,
+        capture: PHONE,
+        spots: [],
+      }),
+      { joinSessionId: "session-1" },
+    );
+    await flushPromises();
+
+    wrapper.findComponent(RcPhoneCheckStep).vm.$emit("cancel");
+    await flushPromises();
+    expect(state.cancel).not.toHaveBeenCalled();
+
+    await confirmations.mock.calls[0][0].onConfirm();
+    expect(state.cancel).toHaveBeenCalledOnce();
   });
 
   it("offers no local stop in a browser, which cannot record", async () => {
@@ -440,6 +473,20 @@ describe("RoomCorrectionWizard", () => {
 
     expect(store.activePlayerId).toBe("player-1");
     expect(minimizedSession.value?.variant).toBe("bass_timing");
+    restoreSession();
+  });
+
+  it("keeps a session it follows from another device as followed in the bar", async () => {
+    const wrapper = mountWizard(
+      sessionIn("result", { result: roomCorrectionResult() }),
+      { joinSessionId: "session-1" },
+    );
+    await flushPromises();
+
+    wrapper.findComponent(RcResultFlow).vm.$emit("chooseMusic");
+
+    expect(wrapper.emitted("minimize")).toEqual([["session-1", true]]);
+    expect(minimizedSession.value?.joined).toBe(true);
     restoreSession();
   });
 

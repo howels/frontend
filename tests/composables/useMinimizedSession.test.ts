@@ -155,6 +155,13 @@ describe("minimizeSession", () => {
     expect(client.preview.mock.calls).toEqual([["session-1", null]]);
     expect(minimizedSession.value?.sessionId).toBe("session-2");
   });
+
+  it("leaves the comparison of another device's session playing", () => {
+    minimizeSession(COMPARING, "detailed", true);
+    minimizeSession({ ...COMPARING, session_id: "session-2" });
+
+    expect(client.preview).not.toHaveBeenCalled();
+  });
 });
 
 describe("minimizedSession", () => {

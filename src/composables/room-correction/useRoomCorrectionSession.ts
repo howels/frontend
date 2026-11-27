@@ -114,9 +114,7 @@ export function useRoomCorrectionSession(playerId: () => string) {
     }
   }
 
-  /** Opens this device's own session again, resolving to false when the server refused. */
-  async function resume(sessionId: string) {
-    detached.value = false;
+  async function open(sessionId: string) {
     refusal.value = null;
     const opened = await run(async () => {
       watchSession(sessionId);
@@ -133,6 +131,7 @@ export function useRoomCorrectionSession(playerId: () => string) {
     if (
       opened &&
       !unmounted &&
+      !detached.value &&
       current?.state === "result" &&
       current.result &&
       current.preview === null &&
@@ -144,6 +143,18 @@ export function useRoomCorrectionSession(playerId: () => string) {
       });
     }
     return opened;
+  }
+
+  /** Opens this device's own session again, resolving to false when the server refused. */
+  function resume(sessionId: string) {
+    detached.value = false;
+    return open(sessionId);
+  }
+
+  /** Follows a session another device runs, resolving to false when the server refused. */
+  function join(sessionId: string) {
+    detached.value = true;
+    return open(sessionId);
   }
 
   function detach() {
@@ -234,6 +245,7 @@ export function useRoomCorrectionSession(playerId: () => string) {
     run,
     start,
     resume,
+    join,
     detach,
     cancel,
     discard,

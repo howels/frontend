@@ -179,10 +179,15 @@ import RcStoppedStep from "./RcStoppedStep.vue";
 const props = defineProps<{
   playerId: string;
   playerName: string;
+  // a session another device runs, to follow and drive from here too
+  joinSessionId?: string;
   // this device's own session with a result, opened again
   resumeSessionId?: string;
 }>();
-const emit = defineEmits<{ close: []; minimize: [sessionId: string] }>();
+const emit = defineEmits<{
+  close: [];
+  minimize: [sessionId: string, joined: boolean];
+}>();
 
 type WizardStep = "setup" | "phone_check" | "measuring" | "result";
 const STEPS: WizardStep[] = ["setup", "phone_check", "measuring", "result"];
@@ -206,6 +211,7 @@ const {
   run,
   start,
   resume,
+  join,
   detach,
   cancel,
   discard,
@@ -216,7 +222,7 @@ const steps = useMeasuring(sessionId, run);
 const capture = useNativeCapture(sessionId);
 
 // a session this page opens instead of starting one, until Try again measures anew
-const opens = ref(!!props.resumeSessionId);
+const opens = ref(!!(props.joinSessionId || props.resumeSessionId));
 const opening = ref(false);
 // the user went back from a refused spot to change the test volume
 const settingVolume = ref(false);
@@ -247,11 +253,13 @@ const step = computed<WizardStep>(() => {
   }
   return screen.value === "spots" ? "measuring" : "phone_check";
 });
-const title = computed(() =>
-  step.value === "result"
+const title = computed(() => {
+  // what another device runs is most likely still measuring
+  const joining = !session.value && opens.value && !!props.joinSessionId;
+  return step.value === "result" && !joining
     ? $t("room_correction.adjust_sound")
-    : $t("room_correction.profiles.measure"),
-);
+    : $t("room_correction.profiles.measure");
+});
 useSettingsPageTitle(title);
 
 // the desktop app stops only a recording of its own, also one from before a reload
@@ -311,7 +319,8 @@ function stopMeasuring() {
   const kept = session.value?.spots.some(
     (spot) => spot.status === "ok" || spot.status === "analyzing",
   );
-  if (kept) askToStop(stop);
+  // a session another device runs is not this one's to end without asking
+  if (kept || detached.value) askToStop(stop);
   else void stop();
 }
 
@@ -331,12 +340,12 @@ function tryAgain() {
   session.value = null;
 }
 
-async function openSession(sessionId: string) {
+async function openSession(sessionId: string, own = true) {
   if (minimizedSession.value?.sessionId === sessionId) {
     pickedVariant.value = restoreSession()?.variant ?? null;
   }
   opening.value = true;
-  const opened = await resume(sessionId);
+  const opened = await (own ? resume(sessionId) : join(sessionId));
   opening.value = false;
   if (!opened) emit("close");
 }
@@ -345,8 +354,9 @@ function minimize(variant: RoomCorrectionVariant) {
   if (!session.value) return;
   detach();
   store.activePlayerId = props.playerId;
-  minimizeSession(session.value, variant);
-  emit("minimize", session.value.session_id);
+  const joined = session.value.session_id === props.joinSessionId;
+  minimizeSession(session.value, variant, joined);
+  emit("minimize", session.value.session_id, joined);
 }
 
 /** Whether leaving may go ahead now, otherwise asks and calls `leave` once the user agrees. */
@@ -405,7 +415,8 @@ watch(
 );
 
 onMounted(() => {
-  if (props.resumeSessionId) void openSession(props.resumeSessionId);
+  if (props.joinSessionId) void openSession(props.joinSessionId, false);
+  else if (props.resumeSessionId) void openSession(props.resumeSessionId);
 });
 
 defineExpose({ confirmLeave });
