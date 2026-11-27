@@ -23,6 +23,7 @@ const { client, listeners, profileListeners, apiMock } = vi.hoisted(() => {
       getRoomCorrection: vi.fn(),
       setRoomCorrection: vi.fn(),
       downloadProfileFile: vi.fn(),
+      downloadRecordings: vi.fn(),
       subscribeProfiles: vi.fn(
         (
           callback: (
@@ -57,7 +58,12 @@ vi.mock("@/plugins/api", async () => {
 vi.mock("@/plugins/i18n", () => ({ $t: (key: string) => key }));
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("vue-sonner", () => ({
-  toast: { error: toastError, success: vi.fn() },
+  toast: {
+    error: toastError,
+    success: vi.fn(),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 
 const profile = (profileId: string) =>
@@ -237,6 +243,23 @@ describe("useRoomCorrectionProfiles", () => {
     await flushPromises();
     expect(client.listProfiles).toHaveBeenCalledWith("player-1");
     expect(result.status.value).toBe("sofa");
+    wrapper.unmount();
+  });
+
+  it("starts no second download of the recordings while one runs", () => {
+    client.downloadRecordings.mockReturnValue(new Promise(() => {}));
+    const { profiles, wrapper } = mountProfiles();
+
+    void profiles.downloadRecordings(profile("sofa"));
+    void profiles.downloadRecordings(profile("sofa"));
+
+    expect(client.downloadRecordings).toHaveBeenCalledOnce();
+
+    void profiles.downloadRecordings({
+      ...profile("desk"),
+      session_id: "session-2",
+    });
+    expect(client.downloadRecordings).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 

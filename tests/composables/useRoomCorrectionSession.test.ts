@@ -83,7 +83,7 @@ function mountSession() {
   return { wrapper, roomCorrection };
 }
 
-const SEAT = { mode: "seat", mono: false } as const;
+const SEAT = { mode: "seat", mono: false, keepRecordings: false } as const;
 
 async function startSession(started: RoomCorrectionSession) {
   const mounted = mountSession();
