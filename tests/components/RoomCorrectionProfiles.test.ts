@@ -1,5 +1,6 @@
 import RcAppHandover from "@/components/room-correction/RcAppHandover.vue";
 import RoomCorrectionProfiles from "@/components/room-correction/RoomCorrectionProfiles.vue";
+import type { RoomCorrectionSession } from "@/composables/room-correction/types";
 import { i18n } from "@/plugins/i18n";
 import { mount } from "@vue/test-utils";
 import { ref } from "vue";
@@ -15,7 +16,12 @@ vi.mock("@/composables/room-correction/useRoomCorrectionProfiles", () => ({
     activeProfile: ref(undefined),
   }),
 }));
+const running = ref<Partial<RoomCorrectionSession> | null>(null);
 const canMeasure = ref(true);
+vi.mock("@/composables/room-correction/useRunningSession", () => ({
+  useRunningSession: () => running,
+  confirmDiscard: vi.fn(),
+}));
 vi.mock("@/composables/room-correction/useCanMeasure", () => ({
   useCanMeasure: () => canMeasure,
 }));
@@ -40,6 +46,7 @@ const measureTitle = () =>
   mountPage().findAll('[data-slot="card-title"]').at(-1)?.text();
 
 beforeEach(() => {
+  running.value = null;
   canMeasure.value = true;
 });
 
@@ -68,4 +75,25 @@ describe("RoomCorrectionProfiles", () => {
     expect(measureButton(wrapper)).toBeUndefined();
     expect(wrapper.findComponent(RcAppHandover).exists()).toBe(true);
   });
+
+  it.each([true, false])(
+    "offers to continue or discard an unsaved result (can measure here: %s)",
+    async (measuresHere) => {
+      canMeasure.value = measuresHere;
+      running.value = {
+        session_id: "session-1",
+        state: "result",
+        started_at: 0,
+      };
+      const wrapper = mountPage();
+
+      expect(wrapper.text()).toContain("is not saved yet");
+      const resume = wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Continue")!;
+      await resume.trigger("click");
+
+      expect(wrapper.emitted("continue")).toEqual([["session-1"]]);
+    },
+  );
 });

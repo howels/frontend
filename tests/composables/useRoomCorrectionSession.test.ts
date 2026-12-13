@@ -8,7 +8,10 @@ import { ApiCommandError } from "@/plugins/api/errors";
 import { flushPromises } from "@vue/test-utils";
 import { ref, type Ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { roomCorrectionSession } from "../fixtures/roomCorrection";
+import {
+  roomCorrectionResult,
+  roomCorrectionSession,
+} from "../fixtures/roomCorrection";
 import { withSetup } from "./withSetup";
 
 const { client, toastError } = vi.hoisted(() => ({
@@ -19,6 +22,7 @@ const { client, toastError } = vi.hoisted(() => ({
     measure: vi.fn(),
     cancel: vi.fn(),
     discard: vi.fn(),
+    preview: vi.fn(),
     saveProfile: vi.fn(),
     subscribe: vi.fn(),
   },
@@ -59,6 +63,7 @@ beforeEach(() => {
   api.state = ref(ConnectionState.INITIALIZED);
   client.cancel.mockResolvedValue(undefined);
   client.discard.mockResolvedValue(undefined);
+  client.preview.mockResolvedValue(undefined);
   client.subscribe.mockImplementation((_, callback) => {
     let subscribed = true;
     sendEvent = (updated) => subscribed && callback(updated);
@@ -92,24 +97,24 @@ async function reconnect() {
 }
 
 describe("starting a session", () => {
-  it("reports the player's session when the server refuses to start another", async () => {
+  it("names the player's session when the server refuses to start another", async () => {
     const { roomCorrection } = mountSession();
     client.start.mockRejectedValue(
       refusal("session_exists", { session_id: "session-0" }),
     );
 
-    expect(await roomCorrection.start(SEAT)).toBe(true);
+    expect(await roomCorrection.start(SEAT)).toBe("session-0");
     expect(roomCorrection.session.value).toBeNull();
     expect(roomCorrection.refusal.value).toBeNull();
   });
 
-  it("reports a session only for a session_exists refusal", async () => {
+  it("takes a session id only from a session_exists refusal", async () => {
     const { roomCorrection } = mountSession();
     client.start.mockRejectedValue(
       refusal("grouped_player", { session_id: "session-0" }),
     );
 
-    expect(await roomCorrection.start(SEAT)).toBe(false);
+    expect(await roomCorrection.start(SEAT)).toBeNull();
     expect(roomCorrection.refusal.value).toBe(
       "This speaker plays in a group. Ungroup it first.",
     );
@@ -157,28 +162,101 @@ describe("leaving the wizard", () => {
     },
   );
 
-  it("drops a measured result", async () => {
-    const { wrapper } = await startSession(session("result"));
+  it("keeps a measured result on the server and ends its preview, also one armed while nothing plays", async () => {
+    const { wrapper } = await startSession(
+      session("result", { preview: null }),
+    );
 
     wrapper.unmount();
     await flushPromises();
 
-    expect(client.discard).toHaveBeenCalledWith("session-1");
+    expect(client.preview).toHaveBeenCalledWith("session-1", null);
     expect(client.cancel).not.toHaveBeenCalled();
+    expect(client.discard).not.toHaveBeenCalled();
   });
 
   it.each<RoomCorrectionState>(["applied", "cancelled", "failed"])(
     "sends nothing for a session that is already %s",
     async (state) => {
-      const { wrapper } = await startSession(session(state));
+      const { wrapper } = await startSession(
+        session(state, { preview: "parametric" }),
+      );
 
       wrapper.unmount();
       await flushPromises();
 
       expect(client.cancel).not.toHaveBeenCalled();
-      expect(client.discard).not.toHaveBeenCalled();
+      expect(client.preview).not.toHaveBeenCalled();
     },
   );
+
+  it("sends nothing for a session the bar keeps", async () => {
+    const { wrapper, roomCorrection } = await startSession(
+      session("result", { preview: "parametric" }),
+    );
+    roomCorrection.detach();
+
+    wrapper.unmount();
+    await flushPromises();
+
+    expect(client.cancel).not.toHaveBeenCalled();
+    expect(client.preview).not.toHaveBeenCalled();
+  });
+
+  it("ends the preview of its own result opened again", async () => {
+    const { wrapper, roomCorrection } = mountSession();
+    client.get.mockResolvedValue(session("result", { preview: "detailed" }));
+    await roomCorrection.resume("session-1");
+
+    wrapper.unmount();
+    await flushPromises();
+
+    expect(client.preview).toHaveBeenCalledWith("session-1", null);
+  });
+
+  it("plays the selected version again when its own result is opened without a preview", async () => {
+    const { wrapper, roomCorrection } = mountSession();
+    client.get.mockResolvedValue(
+      session("result", {
+        preview: null,
+        result: roomCorrectionResult({ selected: "detailed" }),
+      }),
+    );
+
+    await roomCorrection.resume("session-1");
+    await flushPromises();
+
+    expect(client.preview).toHaveBeenCalledWith("session-1", "detailed");
+    wrapper.unmount();
+  });
+
+  it("leaves a running preview alone when its own result is opened again", async () => {
+    const { wrapper, roomCorrection } = mountSession();
+    client.get.mockResolvedValue(
+      session("result", {
+        preview: "off",
+        result: roomCorrectionResult({ selected: "detailed" }),
+      }),
+    );
+
+    await roomCorrection.resume("session-1");
+    await flushPromises();
+
+    expect(client.preview).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("says so when the session to open again is gone", async () => {
+    const { wrapper, roomCorrection } = mountSession();
+    client.get.mockRejectedValue(refusal("unknown_session"));
+
+    expect(await roomCorrection.resume("session-1")).toBe(false);
+
+    expect(toastError).toHaveBeenCalledWith(
+      "This measurement is no longer available.",
+    );
+    wrapper.unmount();
+  });
 });
 
 describe("ending a session", () => {
@@ -311,6 +389,19 @@ describe("commands and events", () => {
     wrapper.unmount();
   });
 
+  it("keeps a newer event over the answer of the get that opens a session", async () => {
+    const { wrapper, roomCorrection } = mountSession();
+    client.get.mockImplementation(async () => {
+      sendEvent(session("cancelled", { error: "replaced" }));
+      return session("measuring");
+    });
+
+    await roomCorrection.resume("session-1");
+
+    expect(roomCorrection.session.value?.state).toBe("cancelled");
+    wrapper.unmount();
+  });
+
   it("shows the session as the server has it after a reconnect", async () => {
     const { wrapper, roomCorrection } = await startSession(session("ready"));
     client.get.mockResolvedValue(session("spot_done"));
@@ -379,14 +470,16 @@ describe("commands and events", () => {
 
 describe("saving", () => {
   it("sends nothing when the wizard is left right after a save", async () => {
-    const { wrapper, roomCorrection } = await startSession(session("result"));
+    const { wrapper, roomCorrection } = await startSession(
+      session("result", { preview: "parametric" }),
+    );
     client.saveProfile.mockResolvedValue({ name: "Sofa" });
 
     expect(await roomCorrection.save("parametric", "Sofa")).toBe(true);
     wrapper.unmount();
     await flushPromises();
 
-    expect(client.discard).not.toHaveBeenCalled();
+    expect(client.preview).not.toHaveBeenCalled();
   });
 
   it("counts a save as done when the server stored it but playback failed to follow", async () => {

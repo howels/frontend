@@ -34,6 +34,7 @@
           @save="emit('save')"
           @adjust="open('adjust')"
           @discard="confirmDiscard"
+          @choose-music="emit('chooseMusic')"
         />
       </template>
 
@@ -99,6 +100,7 @@ const emit = defineEmits<{
   design: [sound: Partial<RoomCorrectionSound>];
   save: [];
   discard: [];
+  chooseMusic: [];
 }>();
 
 const TITLES: Record<ResultScreen, string> = {

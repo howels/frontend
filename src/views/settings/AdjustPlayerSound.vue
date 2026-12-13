@@ -4,7 +4,9 @@
     :key="playerId"
     :player-id="playerId"
     :player-name="player?.name ?? playerId"
+    :resume-session-id="resumeSessionId"
     @close="close"
+    @minimize="minimize"
   />
 </template>
 
@@ -27,6 +29,9 @@ onBeforeRouteLeave(
 );
 
 const player = computed(() => api.players[props.playerId]);
+const resumeSessionId = computed(() =>
+  typeof route.query.resume === "string" ? route.query.resume : undefined,
+);
 
 // leaves for the route the wizard held back, once the user confirmed
 function leaveTo(path: string) {
@@ -52,6 +57,13 @@ function leaveScreens(): Promise<void> {
     });
     router.back();
   });
+}
+
+// back to this entry opens the minimized session again, not the one the address asked for
+async function minimize(sessionId: string) {
+  await leaveScreens();
+  await router.replace({ query: { resume: sessionId } });
+  await router.push("/");
 }
 
 // the wizard leaves no history entry of its own, so back from the room correction page never opens it again
