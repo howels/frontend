@@ -38,7 +38,7 @@ const props = defineProps<{
   // a measured result that is not saved, or a saved correction left while adjusting it
   session: Pick<
     RoomCorrectionSession,
-    "session_id" | "started_at" | "profile_id"
+    "session_id" | "started_at" | "profile_id" | "recordings_kept"
   >;
 }>();
 const emit = defineEmits<{

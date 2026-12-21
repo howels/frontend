@@ -1,5 +1,6 @@
 import type { RoomCorrectionState } from "@/composables/room-correction/types";
 import type { useRoomCorrectionSession } from "@/composables/room-correction/useRoomCorrectionSession";
+import { withKeptRecordings } from "@/helpers/room_correction";
 import { eventbus } from "@/plugins/eventbus";
 import { $t } from "@/plugins/i18n";
 
@@ -87,7 +88,10 @@ export function useLeaveMeasuring(
   function askToStop(end: () => Promise<void>, leave?: () => void) {
     eventbus.emit("deleteConfirmationDialog", {
       title: $t("room_correction.leave.title"),
-      message: $t("room_correction.leave.text"),
+      message: withKeptRecordings(
+        $t("room_correction.leave.text"),
+        session.value,
+      ),
       confirmLabel: $t("room_correction.leave.stop"),
       onConfirm: async () => {
         await end();

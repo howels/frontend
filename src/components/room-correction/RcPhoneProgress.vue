@@ -39,6 +39,7 @@ import type { RoomCorrectionSession } from "@/composables/room-correction/types"
 import {
   commandErrorCode,
   commandErrorMessage,
+  withKeptRecordings,
 } from "@/helpers/room_correction";
 import { micSuffix } from "@/helpers/room_correction_measuring";
 import { api, ConnectionState } from "@/plugins/api";
@@ -101,7 +102,10 @@ async function load() {
 function confirmStop() {
   eventbus.emit("deleteConfirmationDialog", {
     title: $t("room_correction.phone.stop_title"),
-    message: $t(`room_correction.phone.stop_text${deviceSuffix.value}`),
+    message: withKeptRecordings(
+      $t(`room_correction.phone.stop_text${deviceSuffix.value}`),
+      session.value,
+    ),
     confirmLabel: $t("room_correction.phone.stop"),
     onConfirm: stop,
   });
