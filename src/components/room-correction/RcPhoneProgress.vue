@@ -8,7 +8,7 @@
       </span>
       <div class="grid min-w-0 gap-1">
         <h3 class="font-medium">
-          {{ $t(`room_correction.phone.measuring${deviceSuffix}`) }}
+          {{ $t(`room_correction.phone.measuring${suffix}`) }}
         </h3>
         <p class="text-sm text-muted-foreground" aria-live="polite">
           {{ stepLine }}
@@ -17,7 +17,7 @@
     </div>
     <RcProgress v-if="session.progress" :progress="session.progress" />
     <div class="flex flex-wrap gap-2 max-sm:grid">
-      <Button v-if="canOpen" @click="emit('open', sessionId)">
+      <Button @click="emit('open', sessionId)">
         {{ $t("room_correction.running.open") }}
       </Button>
       <Button variant="outline" @click="confirmStop">
@@ -41,7 +41,7 @@ import {
   commandErrorMessage,
   withKeptRecordings,
 } from "@/helpers/room_correction";
-import { micSuffix } from "@/helpers/room_correction_measuring";
+import { deviceSuffix } from "@/helpers/room_correction_measuring";
 import { api, ConnectionState } from "@/plugins/api";
 import { eventbus } from "@/plugins/eventbus";
 import { $t } from "@/plugins/i18n";
@@ -49,8 +49,6 @@ import RcProgress from "./RcProgress.vue";
 
 const props = defineProps<{
   sessionId: string;
-  // this client can take part in the measurement
-  canOpen: boolean;
 }>();
 const emit = defineEmits<{ open: [sessionId: string] }>();
 
@@ -80,10 +78,7 @@ const stepLine = computed(() => {
 const onComputer = computed(
   () => session.value?.capture?.platform === "desktop",
 );
-// until a microphone connects the card cannot tell which device measures
-const deviceSuffix = computed(() =>
-  session.value?.capture ? micSuffix(session.value) : "_other",
-);
+const suffix = computed(() => deviceSuffix(session.value));
 
 async function load() {
   const seen = events;
@@ -103,7 +98,7 @@ function confirmStop() {
   eventbus.emit("deleteConfirmationDialog", {
     title: $t("room_correction.phone.stop_title"),
     message: withKeptRecordings(
-      $t(`room_correction.phone.stop_text${deviceSuffix.value}`),
+      $t(`room_correction.phone.stop_text${suffix.value}`),
       session.value,
     ),
     confirmLabel: $t("room_correction.phone.stop"),

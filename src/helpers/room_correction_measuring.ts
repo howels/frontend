@@ -80,6 +80,13 @@ export function micSuffix(
   return session?.capture?.platform === "desktop" ? "_mic" : "";
 }
 
+/** Translation key suffix of the texts that name the device measuring, which is not known until a microphone connects. */
+export function deviceSuffix(
+  session?: Pick<RoomCorrectionSession, "capture"> | null,
+): string {
+  return session?.capture ? micSuffix(session) : "_other";
+}
+
 /** Whether a session takes a calibration file now: before a spot is kept, and for a phone, which the file does not describe, only to drop one. */
 export function takesCalibration(
   session: Pick<

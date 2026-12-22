@@ -30,7 +30,6 @@
         v-else-if="running"
         :key="running.session_id"
         :session-id="running.session_id"
-        :can-open="canMeasure"
         @open="(sessionId) => emit('join', sessionId)"
       />
 

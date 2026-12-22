@@ -159,7 +159,7 @@ describe("RoomCorrectionProfiles", () => {
   });
 
   it.each([true, false])(
-    "shows a measurement that runs on another device (can measure here: %s)",
+    "joins a measurement that runs on another device (can measure here: %s)",
     (measuresHere) => {
       canMeasure.value = measuresHere;
       running.value = {
@@ -168,10 +168,8 @@ describe("RoomCorrectionProfiles", () => {
         profile_id: null,
       };
       const wrapper = mountPage();
-      const card = wrapper.getComponent(RcPhoneProgress);
 
-      expect(card.props("canOpen")).toBe(measuresHere);
-      card.vm.$emit("open", "session-1");
+      wrapper.getComponent(RcPhoneProgress).vm.$emit("open", "session-1");
 
       expect(wrapper.emitted("join")).toEqual([["session-1"]]);
     },

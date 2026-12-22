@@ -18,6 +18,7 @@ describe("RcStoppedStep", () => {
         props: {
           session: roomCorrectionSession({ state: "cancelled", error }),
           message: "",
+          canTryAgain: true,
         },
         global: { plugins: [i18n] },
       });
@@ -29,4 +30,22 @@ describe("RcStoppedStep", () => {
       ).toBe(offered);
     },
   );
+
+  it("offers no Try again where this client starts no measurement", async () => {
+    const wrapper = mount(RcStoppedStep, {
+      props: {
+        session: roomCorrectionSession({
+          state: "failed",
+          error: "analysis_failed",
+        }),
+        message: "",
+        canTryAgain: false,
+      },
+      global: { plugins: [i18n] },
+    });
+
+    expect(wrapper.findAll("button").map((button) => button.text())).toEqual([
+      "Close",
+    ]);
+  });
 });

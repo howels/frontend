@@ -83,6 +83,7 @@
           v-else-if="STOPPED_STATES.has(session.state)"
           :session="session"
           :message="sessionErrorMessage"
+          :can-try-again="canTryAgain"
           @close="emit('close')"
           @try-again="tryAgain"
         />
@@ -121,6 +122,7 @@
           :inputs="capture.inputs.value"
           :starting="capture.starting.value"
           :mic-error="capture.error.value"
+          :disconnected="micDisconnected"
           :run="run"
           :busy="busy"
           @use-computer="capture.start"
@@ -285,6 +287,18 @@ const canStopCapture = computed(
   () =>
     capture.inputs.value !== null &&
     session.value?.capture?.platform === "desktop",
+);
+
+// a browser cannot record, so it follows a measurement but starts none
+const canTryAgain = computed(
+  () => capture.inputs.value !== null || !!props.editProfileId,
+);
+// a step that lost its microphone says so with the session's error
+const micDisconnected = computed(
+  () =>
+    session.value?.capture?.connected === false &&
+    session.value.error !== "capture_lost" &&
+    !switchingMic.value,
 );
 
 // an adjusted correction that is off stays off when it is saved

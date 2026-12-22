@@ -52,9 +52,9 @@ beforeEach(() => {
   events.length = 0;
 });
 
-function mountCard(canOpen = false) {
+function mountCard() {
   return mount(RcPhoneProgress, {
-    props: { sessionId: "session-1", canOpen },
+    props: { sessionId: "session-1" },
     global: { plugins: [i18n] },
   });
 }
@@ -90,9 +90,9 @@ describe("RcPhoneProgress", () => {
     wrapper.unmount();
   });
 
-  it("opens the measurement where this client can take part", async () => {
+  it("opens the measurement to control it from here", async () => {
     client.get.mockResolvedValue(MEASURING);
-    const wrapper = mountCard(true);
+    const wrapper = mountCard();
     await flushPromises();
 
     await wrapper
@@ -166,7 +166,10 @@ describe("RcPhoneProgress", () => {
       new ApiCommandError("Not now", 0, undefined, { code: "invalid_state" }),
     );
 
-    await wrapper.find("button").trigger("click");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Stop measuring")!
+      .trigger("click");
     await confirmations.mock.calls[0][0].onConfirm();
     expect(toastError).toHaveBeenCalledOnce();
 

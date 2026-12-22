@@ -7,6 +7,7 @@ import type {
 import { AudioChannel } from "@/plugins/api/interfaces";
 import { roomCorrectionSession } from "../../tests/fixtures/roomCorrection";
 import {
+  deviceSuffix,
   issueMessage,
   measuringScreen,
   takesCalibration,
@@ -252,5 +253,22 @@ describe("measuringScreen", () => {
     expect(screenOf(refusedSpot, true)).toBe("volume");
     // a new volume clears the microphone check
     expect(screenOf({ ...refusedSpot, phone_checked: false })).toBe("volume");
+  });
+});
+
+describe("deviceSuffix", () => {
+  it.each([
+    ["no microphone yet", null, "_other"],
+    ["a phone", "android", ""],
+    ["the desktop app", "desktop", "_mic"],
+  ] as const)("names the device of %s", (_, platform, suffix) => {
+    const capture = platform && {
+      connected: true,
+      platform,
+      model: "",
+      level_dbfs: null,
+    };
+
+    expect(deviceSuffix({ capture })).toBe(suffix);
   });
 });

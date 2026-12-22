@@ -12,7 +12,7 @@
     </Alert>
   </RcStatusPanel>
   <!-- a session another device cancelled or replaced is not tried again from here -->
-  <RcActions v-if="endedByAnotherDevice">
+  <RcActions v-if="endedByAnotherDevice || !canTryAgain">
     <Button @click="emit('close')">
       {{ $t("close") }}
     </Button>
@@ -44,6 +44,8 @@ import RcStatusPanel from "./RcStatusPanel.vue";
 const props = defineProps<{
   session: RoomCorrectionSession;
   message: string;
+  // a client that cannot record starts no measurement of its own
+  canTryAgain: boolean;
 }>();
 const emit = defineEmits<{ close: []; tryAgain: [] }>();
 
